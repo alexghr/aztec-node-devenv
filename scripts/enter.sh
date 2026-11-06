@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+prepare_checkout() {
+  local name=$1 url=$2 checkout revision
+  checkout="$AZTEC_DEVENV_ROOT/$name"
+  revision=$(cat "$AZTEC_DEVENV_ROOT/$name.rev")
+  if [[ ! -e "$checkout" ]]; then
+    git clone --filter=blob:none --no-checkout "$url" "$checkout"
+    git -C "$checkout" checkout --detach "$revision"
+  fi
+  if [[ ! -d "$checkout/.git" && ! -f "$checkout/.git" ]]; then
+    echo "$checkout exists but is not a Git checkout." >&2
+    exit 1
+  fi
+  if [[ $(git -C "$checkout" rev-parse HEAD) != "$revision" ]]; then
+    echo "Expected $name at $revision; the existing checkout has been left untouched." >&2
+    exit 1
+  fi
+}
+
+prepare_checkout aztec-node https://github.com/aztec-labs-eng/aztec-node.git
+prepare_checkout bb-ref https://github.com/charlielye/bb-ref.git
+rustup override set --path "$AZTEC_DEVENV_ROOT/bb-ref" 1.91.0
+
 checkout="$AZTEC_DEVENV_ROOT/aztec-node"
-revision=$(cat "$AZTEC_DEVENV_ROOT/aztec-node.rev")
-if [[ ! -e "$checkout" ]]; then
-  git clone --filter=blob:none --no-checkout https://github.com/aztec-labs-eng/aztec-node.git "$checkout"
-  git -C "$checkout" checkout --detach "$revision"
-fi
-if [[ ! -d "$checkout/.git" && ! -f "$checkout/.git" ]]; then
-  echo "$checkout exists but is not a Git checkout." >&2
-  exit 1
-fi
-if [[ $(git -C "$checkout" rev-parse HEAD) != "$revision" ]]; then
-  echo "Expected aztec-node at $revision; the existing checkout has been left untouched." >&2
-  exit 1
-fi
 
 while IFS= read -r patch; do
   [[ -z "$patch" || "$patch" == \#* ]] && continue

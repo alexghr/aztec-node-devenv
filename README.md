@@ -1,6 +1,7 @@
 # aztec-node-devenv
 
-A Nix development shell for [aztec-node](https://github.com/aztec-labs-eng/aztec-node/).
+A Nix development shell for [aztec-node](https://github.com/aztec-labs-eng/aztec-node/)
+and [bb-ref](https://github.com/charlielye/bb-ref).
 
 ## Getting started
 
@@ -12,9 +13,10 @@ On Ubuntu or macOS (Apple Silicon) with
 ./bootstrap.sh
 ```
 
-`dev.sh` clones `aztec-node/` if it is missing, checks the revision in
-`aztec-node.rev`, applies `patches/series`, initializes submodules, and opens Bash
-inside that checkout. Existing checkouts must be at the pinned revision; local
+`dev.sh` clones `aztec-node/` and `bb-ref/` if they are missing, checks the revisions
+in `aztec-node.rev` and `bb-ref.rev`, applies `patches/series` to the node,
+initializes the node's submodules, and opens Bash inside `aztec-node/`.
+Existing checkouts must be at their pinned revisions; local
 changes are preserved, and conflicting patches stop setup. Exit the shell with
 `exit`. To run a command without an interactive shell:
 
@@ -27,10 +29,11 @@ This repository's `./bootstrap.sh` runs the upstream root bootstrap through the
 same shell. It also forwards arguments, for example `./bootstrap.sh check`.
 
 The flake locks Nix packages and provides the build tools, Foundry 1.8.5 and WASI
-SDK 34.0, using native binaries for each platform. Rustup installs Rust 1.89.0 on
-the first shell entry. Rust and Corepack state stays under `.state/`; checkout
-dependencies and build outputs stay in `aztec-node/`. Upstream tools also use
-their normal caches under `$HOME`.
+SDK 34.0, using native binaries for each platform. Rustup installs Rust 1.89.0 for
+the node and 1.91.0 for bb-ref on the first shell entry. Directory overrides select
+the compiler when moving between checkouts. Rust and Corepack state stays under
+`.state/`; checkout dependencies and build outputs stay in `aztec-node/` and
+`bb-ref/`. Upstream tools also use their normal caches under `$HOME`.
 Setup and builds need network access for Nix substitutes, Rust,
 Yarn, npm packages, Noir and Barretenberg releases, and build artifacts.
 
@@ -84,6 +87,38 @@ collect test commands rather than executing them. End-to-end tests need Foundry'
 [TypeScript development guide](https://github.com/aztec-labs-eng/aztec-node/blob/5637cd88ce9044d41d431f7bfd6d2d835f0d9b16/yarn-project/CLAUDE.md)
 and [package README](https://github.com/aztec-labs-eng/aztec-node/blob/5637cd88ce9044d41d431f7bfd6d2d835f0d9b16/yarn-project/README.md)
 for the relevant test setup.
+
+## Working on bb-ref
+
+From this repository's root, build the native Rust binary in the same shell:
+
+```sh
+./build-bb-ref.sh
+```
+
+This runs `cargo build --release --locked` in `bb-ref/`, producing
+`bb-ref/target/release/bb-ref`. Extra arguments are forwarded to Cargo.
+From an interactive `./dev.sh` shell, both checkouts are available:
+
+```sh
+make yarn-project
+cd ../bb-ref
+cargo build --release --locked
+./target/release/bb-ref msgpack run --input - < /dev/null
+```
+
+The checkout is pinned at
+[`c505197312c7`](https://github.com/charlielye/bb-ref/tree/c505197312c7a3fd8a0e830827112a4a8c8f527b).
+Its default native build compiles the `ipc-runtime` dependency with the shell's
+Clang C++20 compiler. Rust 1.91.0 is required for its use of
+[`u64::carrying_add`](https://doc.rust-lang.org/std/primitive.u64.html#method.carrying_add).
+It needs no Barretenberg checkout or differential fixtures.
+The optional `bb-avm` feature additionally requires bb-ref's pinned C++ AVM
+simulation library; see its [build instructions](https://github.com/charlielye/bb-ref/blob/c505197312c7a3fd8a0e830827112a4a8c8f527b/pin/build.sh).
+
+The node still uses its pinned Barretenberg release (`6.0.0-rc.7`). Building
+bb-ref alongside it is preparation for integrating a replacement prover; bb-ref's
+protocol pin is independent of the node's, so compatibility needs separate validation.
 
 ## Toolchain requirements
 
