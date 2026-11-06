@@ -2,8 +2,12 @@
   description = "Linux and macOS development environment for aztec-node";
 
   inputs.nixpkgs.url = "https://releases.nixos.org/nixpkgs/nixpkgs-26.11pre1108556.6dadaf4375be/nixexprs.tar.zst";
+  inputs.rust-overlay = {
+    url = "github:oxalica/rust-overlay";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
-  outputs = { nixpkgs, ... }:
+  outputs = { nixpkgs, rust-overlay, ... }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forSystems = nixpkgs.lib.genAttrs systems;
@@ -11,8 +15,19 @@
     {
       devShells = forSystems (system:
         let
-          pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfree = true;
+            overlays = [ rust-overlay.overlays.default ];
+          };
           inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin isx86_64;
+          nodeRust = pkgs.rust-bin.stable."1.89.0".minimal.override {
+            extensions = [ "rustfmt" ];
+            targets = [ "wasm32-unknown-unknown" "wasm32-wasip1" ];
+          };
+          bbRefRust = pkgs.rust-bin.stable."1.91.0".minimal.override {
+            extensions = [ "rustfmt" ];
+          };
           nodejs = pkgs.nodejs_26;
           # Nixpkgs' Corepack otherwise runs Yarn and native install scripts with Node 24.
           corepack = pkgs.runCommand "corepack-node-${nodejs.version}" {
@@ -109,6 +124,8 @@
             buildInputs = with pkgs; [ openssl zlib ]
               ++ pkgs.lib.optionals isLinux [ pkgs.stdenv.cc.cc.lib ];
             WASI_SDK_PATH = "${wasiSdk}";
+            AZTEC_NODE_RUST_TOOLCHAIN = "${nodeRust}";
+            BB_REF_RUST_TOOLCHAIN = "${bbRefRust}";
             CC = "clang-20";
             CXX = "clang++-20";
             shellHook = ''

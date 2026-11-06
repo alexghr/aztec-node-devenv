@@ -21,7 +21,7 @@ prepare_checkout() {
 
 prepare_checkout aztec-node https://github.com/aztec-labs-eng/aztec-node.git
 prepare_checkout bb-ref https://github.com/charlielye/bb-ref.git
-rustup override set --path "$AZTEC_DEVENV_ROOT/bb-ref" 1.91.0
+rustup override set --path "$AZTEC_DEVENV_ROOT/bb-ref" bb-ref-1.91.0
 
 checkout="$AZTEC_DEVENV_ROOT/aztec-node"
 

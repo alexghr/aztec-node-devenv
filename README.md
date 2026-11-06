@@ -29,12 +29,14 @@ This repository's `./bootstrap.sh` runs the upstream root bootstrap through the
 same shell. It also forwards arguments, for example `./bootstrap.sh check`.
 
 The flake locks Nix packages and provides the build tools, Foundry 1.8.5 and WASI
-SDK 34.0, using native binaries for each platform. Rustup installs Rust 1.89.0 for
-the node and 1.91.0 for bb-ref on the first shell entry. Directory overrides select
-the compiler when moving between checkouts. Rust and Corepack state stays under
-`.state/`; checkout dependencies and build outputs stay in `aztec-node/` and
-`bb-ref/`. Upstream tools also use their normal caches under `$HOME`.
-Setup and builds need network access for Nix substitutes, Rust,
+SDK 34.0, using native binaries for each platform. The locked `rust-overlay` input
+provides Rust 1.89.0 for the node (including its Wasm targets) and 1.91.0 for bb-ref
+in the Nix store. Rustup links these toolchains and selects them through directory
+overrides when moving between checkouts; automatic Rustup downloads are disabled.
+Rustup's links, Cargo caches and Corepack state stay under `.state/`; checkout
+dependencies and build outputs stay in `aztec-node/` and `bb-ref/`. Upstream tools
+also use their normal caches under `$HOME`.
+Setup and builds need network access for Nix substitutes and sources,
 Yarn, npm packages, Noir and Barretenberg releases, and build artifacts.
 
 Build concurrency defaults to two jobs. Override `MAKE_JOBS`, `PARALLELISM`,

@@ -6,6 +6,7 @@ export CARGO_HOME="$AZTEC_DEVENV_ROOT/.state/cargo"
 export COREPACK_HOME="$AZTEC_DEVENV_ROOT/.state/corepack"
 # Directory overrides select each checkout's pinned compiler.
 unset RUSTUP_TOOLCHAIN
+export RUSTUP_AUTO_INSTALL=0
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 export MAKE_JOBS="${MAKE_JOBS:-2}"
@@ -18,12 +19,7 @@ export PARALLEL="${PARALLEL:---jobs $MAKE_JOBS}"
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=8192}"
 
 mkdir -p "$RUSTUP_HOME" "$CARGO_HOME" "$COREPACK_HOME"
-if ! rustup run 1.89.0 rustc --version >/dev/null 2>&1; then
-  rustup toolchain install 1.89.0 --profile minimal --component rustfmt \
-    --target wasm32-unknown-unknown,wasm32-wasip1 || return 1
-fi
-if ! rustup run 1.91.0 rustc --version >/dev/null 2>&1; then
-  rustup toolchain install 1.91.0 --profile minimal --component rustfmt || return 1
-fi
-rustup override set --path "$AZTEC_DEVENV_ROOT" 1.89.0 || return 1
+rustup toolchain link aztec-node-1.89.0 "$AZTEC_NODE_RUST_TOOLCHAIN" || return 1
+rustup toolchain link bb-ref-1.91.0 "$BB_REF_RUST_TOOLCHAIN" || return 1
+rustup override set --path "$AZTEC_DEVENV_ROOT" aztec-node-1.89.0 || return 1
 ulimit -n 65536
