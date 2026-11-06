@@ -3,6 +3,11 @@
 A Nix development shell for [aztec-node](https://github.com/aztec-labs-eng/aztec-node/)
 and [bb-ref](https://github.com/charlielye/bb-ref).
 
+The native v6 `bb`/`bb-avm` tools are replaced with Rust bb-ref. **The node does
+not currently build or run with this replacement**: bb-ref lacks `aztec_process`,
+AVM simulation/proving, and the node's batch Chonk verification API. Supported
+operations can be exercised independently through the v6 client (see below).
+
 ## Getting started
 
 On Ubuntu or macOS (Apple Silicon) with
@@ -14,7 +19,8 @@ On Ubuntu or macOS (Apple Silicon) with
 ```
 
 `dev.sh` clones `aztec-node/` and `bb-ref/` if they are missing, checks the revisions
-in `aztec-node.rev` and `bb-ref.rev`, applies `patches/series` to the node,
+in `aztec-node.rev` and `bb-ref.rev`, applies `patches/series` to the node and
+`patches/bb-ref-series` to bb-ref,
 initializes the node's submodules, and opens Bash inside `aztec-node/`.
 Existing checkouts must be at their pinned revisions; local
 changes are preserved, and conflicting patches stop setup. Exit the shell with
@@ -37,7 +43,7 @@ Rustup's links, Cargo caches and Corepack state stay under `.state/`; checkout
 dependencies and build outputs stay in `aztec-node/` and `bb-ref/`. Upstream tools
 also use their normal caches under `$HOME`.
 Setup and builds need network access for Nix substitutes and sources,
-Yarn, npm packages, Noir and Barretenberg releases, and build artifacts.
+Yarn, npm packages, Noir releases, Cargo dependencies, and build artifacts.
 
 Build concurrency defaults to two jobs. Override `MAKE_JOBS`, `PARALLELISM`,
 `RAYON_NUM_THREADS`, or `HARDWARE_CONCURRENCY` for larger machines. Docker image
@@ -47,7 +53,10 @@ also need `yarn playwright install` and Playwright's Ubuntu runtime libraries.
 
 Upstream code changes are kept as ordered patch files in `patches/`. The WASI
 patch lets upstream use `WASI_SDK_PATH` instead of requiring a privileged
-installation under `/opt`.
+installation under `/opt`. The toolchain patch builds bb-ref and links both
+`labs-aztec-toolchain/bin/bb` and `bin/bb-avm` to `scripts/bb`, preserving the Noir
+pin. Toolchain artifact caching is disabled because the Rust provider lives
+outside the node checkout's cache inputs. C++ foundation mode is rejected.
 
 The default node revision is the `v6.0.0` release,
 [`d2e67c1d938f`](https://github.com/aztec-labs-eng/aztec-node/tree/d2e67c1d938f06a6476dd7d4bd01e73771923dd1), reviewed
@@ -97,7 +106,9 @@ From this repository's root, build the native Rust binary in the same shell:
 ```
 
 This runs `cargo build --release --locked` in `bb-ref/`, producing
-`bb-ref/target/release/bb-ref`. Extra arguments are forwarded to Cargo.
+`bb-ref/target/release/bb-ref` and `bb-ref/target/release/bb-ref-v6`.
+Extra arguments are forwarded to Cargo. The node's toolchain bootstrap also
+builds them automatically.
 From an interactive `./dev.sh` shell, both checkouts are available:
 
 ```sh
@@ -110,22 +121,47 @@ The checkout is pinned at
 [`be429373900e`](https://github.com/charlielye/bb-ref/commit/be429373900e8bc5237e343b61d494ad170db8e6),
 which first ported the v6 security batch. Rust 1.91.0 supports its use of
 [`u64::carrying_add`](https://doc.rust-lang.org/std/primitive.u64.html#method.carrying_add).
-It needs no Barretenberg checkout or differential fixtures.
-Running `bb-ref msgpack run --input -` also needs Barretenberg's CRS cache in
+Building needs no Barretenberg checkout or differential fixtures.
+Running the original `bb-ref msgpack run --input -` needs Barretenberg's CRS cache in
 `~/.bb-crs` (or `CRS_PATH`): `bn254_g1.dat` with at least 2^23 + 2 points and
 `grumpkin_g1_v2.flat.dat` with at least 2^16 points. This revision preloads them
 at server startup, even with empty input.
 
-The node uses [Barretenberg v6.0.0](https://github.com/AztecProtocol/barretenberg/releases/tag/v6.0.0),
+The patched `bb-ref-v6` binary serves the released v6 bb.js protocol over Unix
+sockets, stdin, or replay files. It translates the command/response tags and
+initializes the handler without warmup; payload bytes are preserved. Unlike the
+original CLI it loads CRS on demand, or accepts the v6 client's SRS commands.
+The shell sets `BB_BINARY_PATH` to `scripts/bb`, which selects this adapter for
+`msgpack run` and the original Rust binary for `prove`, `verify`, and `write_vk`.
+`BB_AVM_SIM_PATH` selects an executable that reports the missing Rust AVM
+simulation implementation instead of starting the packaged C++ simulator.
+
+Run the integration checks from this repository's root:
+
+```sh
+./test-bb-ref.sh
+```
+
+This builds Rust, installs the published v6 client packages under `.state/`,
+and checks hashing against v6 Wasm, oracle-proof verification and tamper rejection,
+pipe/socket framing, and explicit errors for unsupported AVM/batch operations.
+These checks do not establish that the node works. `make yarn-project` currently
+stops at the first contract's `bb aztec_process` call. Even with prebuilt contract
+artifacts, `ChonkBatchVerifierStart`, `ChonkVerifyFromFields`, and AVM operations
+remain unsupported by bb-ref. The published bb.js Wasm implementation and other
+foundation packages remain v6; this switches the native tools, and is not a
+replacement for every C++ component in the node.
+
+The v6 client targets [Barretenberg v6.0.0](https://github.com/AztecProtocol/barretenberg/releases/tag/v6.0.0),
 built from aztec-packages
 [`0219f11d8133`](https://github.com/AztecProtocol/aztec-packages/commit/0219f11d8133970df3974fe5ae65e006bf8c193a).
 bb-ref's oracle pin is
 [`11176834a1ec`](https://github.com/AztecProtocol/aztec-packages/commit/11176834a1ecb6b6b882f8d1dcc1b40b33dfeab3),
 based on `next` at `2be71b2f5d`. Its Honk, Chonk, circuit builder and relation sources
 match the release after removing comments and whitespace; the pin adds a test dumper.
-This identifies the matching proving protocol, not a released bb-ref version or
-a drop-in node prover: the oracle also carries the bb.js API patch, including
-`Init` and different message framing. Node integration needs separate validation.
+This identifies the matching proving protocol. The transport adapter handles
+the oracle's `Init`, prefixed names, and different message framing; it does not
+add missing prover or simulator operations.
 
 ## Toolchain requirements
 
@@ -150,11 +186,11 @@ including the versioned `clang++-20` command. The WASI SDK path is provided by
 the shell and supported by the patch series. On macOS, the shell uses the system
 `nc`; Linux shells include `netcat-openbsd`.
 
-Noir and Barretenberg binaries are provisioned separately by
+Noir binaries and the native bb-ref links are provisioned by the patched
 [`labs-aztec-toolchain`](https://github.com/aztec-labs-eng/aztec-node/blob/d2e67c1d938f06a6476dd7d4bd01e73771923dd1/labs-aztec-toolchain/README.md).
 Keep its pinned `nargo` rather than substituting a globally installed version.
-Barretenberg is consumed as prebuilt tools and published packages in this repo.
-Builds therefore still need network access to obtain upstream artifacts.
+Foundation TypeScript/Wasm packages remain published v6 packages. Builds still
+need network access to obtain upstream artifacts.
 
 ## Upstream references
 

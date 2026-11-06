@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+echo 'bb-ref does not implement AVM simulation (AvmSimulate/AvmSimulateWithHints).' >&2
+exit 1

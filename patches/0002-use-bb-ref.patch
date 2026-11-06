@@ -1,0 +1,135 @@
+diff --git a/labs-aztec-toolchain/bootstrap.sh b/labs-aztec-toolchain/bootstrap.sh
+index f56890f..06f49cb 100755
+--- a/labs-aztec-toolchain/bootstrap.sh
++++ b/labs-aztec-toolchain/bootstrap.sh
+@@ -136,7 +136,10 @@ function build_fnd {
+ # binaries in TARGET_DIR. Hashes are recorded per binary and only for those
+ # present, so the absence of an optional binary is part of the record too.
+ function labs_pin_record {
+-  echo "bb=$BB_VERSION"
++  echo "bb=bb-ref"
++  echo "bb_ref=$(cat "$AZTEC_DEVENV_ROOT/bb-ref.rev")"
++  echo "bb_ref_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref")"
++  echo "bb_ref_v6_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref-v6")"
+   echo "noir=$NOIR_VERSION"
+   local name
+   for name in "$BB_BINARY" "$BB_AVM_BINARY" "$NARGO_BINARY" "$NOIR_PROFILER_BINARY" "$NOIR_EXECUTE_BINARY"; do
+@@ -290,56 +293,18 @@ function require_optional_binaries {
+ }
+ 
+ function build_pinned {
+-  echo "Setting up labs' aztec toolchain..."
+-  echo "Pinned versions: bb $BB_VERSION, noir $NOIR_VERSION"
+-
++  echo "Setting up labs' aztec toolchain with Rust bb-ref (v6 protocol)..."
++  "${AZTEC_DEVENV_ROOT:?Run through aztec-node-devenv/dev.sh}/scripts/build-bb-ref.sh"
+   mkdir -p "$TARGET_DIR"
++  link_tool "$AZTEC_DEVENV_ROOT/scripts/bb" "$BB_BINARY"
++  link_tool "$AZTEC_DEVENV_ROOT/scripts/bb" "$BB_AVM_BINARY"
+ 
+-  # Every binary is checked on its own, but the flows that provision them are coarser: one
+-  # noir archive carries nargo, noir-execute and noir-profiler, so a stale one refetches all
+-  # three, while bb and bb-avm (an npm package each) are provisioned individually.
+-  # bb-avm is only swept where it can be provisioned; elsewhere it is dropped (a leftover
+-  # foundation-mode symlink must not survive a pinned build) rather than marked stale,
+-  # which would put the no-op early return below permanently out of reach on those machines.
+-  local fetch_bb=false fetch_bb_avm=false fetch_noir=false
+-  is_current "$BB_BINARY" bb "$BB_VERSION" || fetch_bb=true
+-  is_current "$NARGO_BINARY" noir "$NOIR_VERSION" || fetch_noir=true
+-  is_current "$NOIR_EXECUTE_BINARY" noir "$NOIR_VERSION" || fetch_noir=true
+-  is_current "$NOIR_PROFILER_BINARY" noir "$NOIR_VERSION" || fetch_noir=true
+-  if bb_avm_published_here; then
+-    is_current "$BB_AVM_BINARY" bb "$BB_VERSION" || fetch_bb_avm=true
+-  elif require_optional_binaries; then
+-    echo_stderr "$BB_AVM_BINARY is required when CI=1, but is not published for $(uname -s)/$(uname -m); published platforms: $BB_AVM_PLATFORMS."
+-    exit 1
+-  else
+-    # Absence is tolerated: its consumers (AVM proving) only run on linux anyway.
+-    drop_unprovisionable "$BB_AVM_BINARY"
+-  fi
+-
+-  if ! $fetch_bb && ! $fetch_bb_avm && ! $fetch_noir; then
+-    echo "Toolchain matches pinned versions and hashes, nothing to download."
+-    return
+-  fi
+-
+-  local tmp=$(mktemp -d)
+-  trap "rm -rf $tmp" EXIT
+-
+-  if $fetch_bb; then
+-    install_npm_binary "$tmp" "$BB_BINARY" "$BB_PLATFORMS"
+-  else
+-    echo "$BB_BINARY $BB_VERSION already provisioned."
+-  fi
+-
+-  if $fetch_bb_avm; then
+-    install_npm_binary "$tmp" "$BB_AVM_BINARY" "$BB_AVM_PLATFORMS"
+-  elif bb_avm_published_here; then
+-    echo "$BB_AVM_BINARY $BB_VERSION already provisioned."
+-  fi
+-
+-  if $fetch_noir; then
++  if ! is_current "$NARGO_BINARY" noir "$NOIR_VERSION" ||
++     ! is_current "$NOIR_EXECUTE_BINARY" noir "$NOIR_VERSION" ||
++     ! is_current "$NOIR_PROFILER_BINARY" noir "$NOIR_VERSION"; then
++    local tmp=$(mktemp -d)
+     install_noir "$tmp"
+-  else
+-    echo "$NARGO_BINARY/$NOIR_EXECUTE_BINARY/$NOIR_PROFILER_BINARY $NOIR_VERSION already provisioned."
++    rm -rf "$tmp"
+   fi
+ 
+   labs_pin_record > "$PIN_FILE"
+@@ -376,11 +341,11 @@ function use-local {
+ 
+ function build {
+   if [ -n "$FND_ROOT" ]; then
+-    build_fnd
+-  else
+-    check_pin_drift
+-    build_pinned
++    echo_stderr "This checkout uses Rust bb-ref; foundation C++ toolchain mode is not supported."
++    exit 1
+   fi
++  check_pin_drift
++  build_pinned
+ }
+ 
+ # The full noir version (e.g. "1.0.0-beta.26" or "nightly-2026-06-02"), read from the pin
+@@ -402,34 +367,8 @@ function noir_version {
+ }
+ 
+ function hash {
+-  # The identity is this directory's committed content: in pinned mode the pins name immutable
+-  # releases and the provisioning logic decides what lands in bin/; in foundation mode the
+-  # driving checkout records the content hashes of every component it provides in
+-  # fnd-hashes, committed alongside the use-local rewrite. Either way the hash is computable
+-  # on a fresh checkout, before anything is provisioned, and does not read a provisioned byte
+-  # (a corrupted bin/ cannot mint a valid-looking key; bytes are verified at provision time,
+-  # see labs_pin_record/is_current). cache_content_hash mixes in the platform tag; dirty
+-  # toolchain files, or a provider that was dirty when fnd-hashes was written, disable caching.
+-  local content_hash
+-  content_hash=$(cache_content_hash "^labs-aztec-toolchain/")
+-  if [ "$content_hash" == "disabled-cache" ] || grep -qs "disabled-cache" "$FND_HASHES_FILE"; then
+-    echo disabled-cache
+-    return
+-  fi
+-  # What the toolchain provides on this machine, including an optional binary's absence, is
+-  # part of its identity and is known without provisioning: the foundation records the
+-  # optional binaries it built; from npm, bb-avm is published for linux only.
+-  local expected=""
+-  if [ -n "$FND_ROOT" ]; then
+-    check_fnd_root
+-    [ -f "$FND_HASHES_FILE" ] || { echo_stderr "$FND_HASHES_FILE not found: the foundation checkout writes it before building (make labs-use-local)."; exit 1; }
+-    expected=$(sed -n 's/^optional=//p' "$FND_HASHES_FILE")
+-  else
+-    if bb_avm_published_here; then
+-      expected+=" $BB_AVM_BINARY"
+-    fi
+-  fi
+-  hash_str "$content_hash" "$expected"
++  # bb-ref and the adapter live outside this checkout's content-hash inputs.
++  echo disabled-cache
+ }
+ 
+ case "$cmd" in

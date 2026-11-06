@@ -1,0 +1,164 @@
+diff --git a/src/bin/bb-ref-v6.rs b/src/bin/bb-ref-v6.rs
+new file mode 100644
+--- /dev/null
++++ b/src/bin/bb-ref-v6.rs
+@@ -0,0 +1,159 @@
++//! The released v6 bb.js socket/pipe protocol over bb-ref's proving handler.
++use bb_ref::base::srs::Srs;
++use bb_ref::msgpack::generated::bb_server::handle_request;
++use bb_ref::msgpack::generated::bb_types::{BbInit, Command};
++use bb_ref::msgpack::handler::BbRefHandler;
++use std::collections::BTreeMap;
++use std::io::{self, Cursor, Read, Write};
++use std::os::unix::net::UnixListener;
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::time::Duration;
++
++static STOP: AtomicBool = AtomicBool::new(false);
++
++extern "C" fn stop(_: libc::c_int) {
++    STOP.store(true, Ordering::Relaxed);
++}
++
++fn array_len(input: &mut Cursor<&[u8]>) -> Result<u32, String> {
++    let mut marker = [0];
++    input.read_exact(&mut marker).map_err(|e| e.to_string())?;
++    match marker[0] {
++        0x90..=0x9f => Ok((marker[0] & 0xf) as u32),
++        0xdc => {
++            let mut n = [0; 2];
++            input.read_exact(&mut n).map_err(|e| e.to_string())?;
++            Ok(u16::from_be_bytes(n) as u32)
++        }
++        0xdd => {
++            let mut n = [0; 4];
++            input.read_exact(&mut n).map_err(|e| e.to_string())?;
++            Ok(u32::from_be_bytes(n))
++        }
++        _ => Err("expected a MessagePack array".into()),
++    }
++}
++
++fn variant<'a>(input: &mut Cursor<&'a [u8]>) -> Result<(String, &'a [u8]), String> {
++    if array_len(input)? != 2 {
++        return Err("expected a [command, payload] pair".into());
++    }
++    let name: String = rmp_serde::from_read(&mut *input).map_err(|e| e.to_string())?;
++    Ok((name, &input.get_ref()[input.position() as usize..]))
++}
++
++fn encode_variant(name: &str, payload: &[u8]) -> Vec<u8> {
++    let mut bytes = vec![0x92];
++    bytes.extend(rmp_serde::to_vec(name).unwrap());
++    bytes.extend_from_slice(payload);
++    bytes
++}
++
++fn error(message: String) -> Vec<u8> {
++    rmp_serde::to_vec_named(&("ErrorResponse", BTreeMap::from([("message", message)]))).unwrap()
++}
++
++fn call(handler: &mut BbRefHandler, request: &[u8]) -> Result<(Vec<u8>, bool), String> {
++    let mut input = Cursor::new(request);
++    if array_len(&mut input)? != 1 {
++        return Err("bb-ref v6 expects one command per request".into());
++    }
++    let (name, payload) = variant(&mut input)?;
++    if name == "Shutdown" {
++        return Ok((encode_variant("ShutdownResponse", &[0x80]), true));
++    }
++    // v6 has unprefixed tags; bb-ref's oracle uses Bb-prefixed tags. Keep the payload
++    // bytes intact, especially MessagePack bin values and field element encodings.
++    let mut translated = vec![0x91];
++    translated.extend(encode_variant(&format!("Bb{name}"), payload));
++    let response = handle_request(handler, &translated);
++    let (name, payload) = variant(&mut Cursor::new(&response))?;
++    let name = name.strip_prefix("Bb").ok_or("response has no Bb prefix")?;
++    let name = if name == "CircuitStatsResponse" {
++        "CircuitInfoResponse"
++    } else {
++        name
++    };
++    Ok((encode_variant(name, payload), false))
++}
++
++fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
++    // v6 sends no Init. Initialize without warmup or an eager 512 MiB CRS preload;
++    // bb.js can supply SRS commands and larger keys still load from CRS_PATH on demand.
++    let mut handler = BbRefHandler::new(Srs::default());
++    let init = rmp_serde::to_vec_named(&vec![Command::BbInit(BbInit::new(Some(false)))]).unwrap();
++    let response = handle_request(&mut handler, &init);
++    let (name, _) = variant(&mut Cursor::new(&response)).map_err(io::Error::other)?;
++    if name != "BbInitResponse" {
++        return Err(io::Error::other("bb-ref initialization failed"));
++    }
++    loop {
++        let mut length = [0; 4];
++        // Distinguish a clean disconnect from a truncated frame header.
++        if input.read(&mut length[..1])? == 0 {
++            return Ok(());
++        }
++        input.read_exact(&mut length[1..])?;
++        let mut request = vec![0; u32::from_le_bytes(length) as usize];
++        input.read_exact(&mut request)?;
++        let (response, shutdown) = call(&mut handler, &request).unwrap_or_else(|e| (error(e), false));
++        output.write_all(&(response.len() as u32).to_le_bytes())?;
++        output.write_all(&response)?;
++        output.flush()?;
++        if shutdown {
++            return Ok(());
++        }
++    }
++}
++
++struct SocketPath(PathBuf);
++
++impl Drop for SocketPath {
++    fn drop(&mut self) {
++        let _ = std::fs::remove_file(&self.0);
++    }
++}
++
++fn run() -> Result<(), Box<dyn std::error::Error>> {
++    let args: Vec<_> = std::env::args().skip(1).collect();
++    let input = match args.as_slice() {
++        [cmd, run] if cmd == "msgpack" && run == "run" => "-",
++        [cmd, run, flag, path] if cmd == "msgpack" && run == "run" && flag == "--input" => path,
++        _ => return Err("usage: bb-ref-v6 msgpack run [--input <socket.sock|file|->]".into()),
++    };
++    if input == "-" {
++        serve(&mut io::stdin().lock(), &mut io::stdout().lock())?;
++    } else if input.ends_with(".sock") {
++        let listener = UnixListener::bind(input)?;
++        let socket_path = SocketPath(PathBuf::from(input));
++        // bb.js unreferences its child. Exit and unlink the socket on signals or parent
++        // death even when accept/read is blocked, so a node cannot leave orphan provers.
++        let parent = unsafe { libc::getppid() };
++        unsafe {
++            libc::signal(libc::SIGTERM, stop as *const () as libc::sighandler_t);
++            libc::signal(libc::SIGINT, stop as *const () as libc::sighandler_t);
++        }
++        let path = socket_path.0.clone();
++        std::thread::spawn(move || loop {
++            std::thread::sleep(Duration::from_millis(100));
++            if STOP.load(Ordering::Relaxed) || unsafe { libc::getppid() } != parent {
++                let _ = std::fs::remove_file(&path);
++                std::process::exit(0);
++            }
++        });
++        let (mut stream, _) = listener.accept()?;
++        let mut output = stream.try_clone()?;
++        serve(&mut stream, &mut output)?;
++    } else {
++        serve(&mut std::fs::File::open(input)?, &mut io::stdout().lock())?;
++    }
++    Ok(())
++}
++
++fn main() {
++    if let Err(e) = run() {
++        eprintln!("bb-ref v6: {e}");
++        std::process::exit(1);
++    }
++}
