@@ -36,7 +36,7 @@ while IFS= read -r patch; do
 done < "$AZTEC_DEVENV_ROOT/patches/series"
 
 cd "$checkout"
-./bootstrap.sh init
+git submodule update --init --recursive --depth 1
 if (( $# )); then
   exec "$@"
 fi

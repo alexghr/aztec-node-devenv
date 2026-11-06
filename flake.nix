@@ -28,8 +28,8 @@
           bbRefRust = pkgs.rust-bin.stable."1.91.0".minimal.override {
             extensions = [ "rustfmt" ];
           };
-          nodejs = pkgs.nodejs_26;
-          # Nixpkgs' Corepack otherwise runs Yarn and native install scripts with Node 24.
+          nodejs = pkgs.nodejs_24;
+          # Keep Yarn and native install scripts on the shell's Node version.
           corepack = pkgs.runCommand "corepack-node-${nodejs.version}" {
             nativeBuildInputs = [ pkgs.makeWrapper ];
           } ''
@@ -65,13 +65,13 @@
           };
           wasiSdk = pkgs.stdenv.mkDerivation {
             pname = "wasi-sdk";
-            version = "34.0";
+            version = "27.0";
             src = pkgs.fetchurl {
-              url = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-${wasiArch}-${wasiOs}.tar.gz";
+              url = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-27/wasi-sdk-27.0-${wasiArch}-${wasiOs}.tar.gz";
               sha256 = {
-                x86_64-linux = "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4";
-                aarch64-linux = "f7e243dff54d60bcc576e94d6166b69f410f2500ae4a9ceef34315be10e77971";
-                aarch64-darwin = "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9";
+                x86_64-linux = "b7d4d944c88503e4f21d84af07ac293e3440b1b6210bfd7fe78e0afd92c23bc2";
+                aarch64-linux = "4cf4c553c4640e63e780442146f87d83fdff5737f988c06a6e3b2f0228e37665";
+                aarch64-darwin = "055c3dc2766772c38e71a05d353e35c322c7b2c6458a36a26a836f9808a550f8";
               }.${system};
             };
             nativeBuildInputs = pkgs.lib.optionals isLinux [ pkgs.autoPatchelfHook ];
