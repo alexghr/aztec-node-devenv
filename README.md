@@ -2,10 +2,48 @@
 
 A Nix development shell for [aztec-node](https://github.com/aztec-labs-eng/aztec-node/).
 
-## Status
+## Getting started
 
-The Nix/devenv configuration is still to be added. The notes below describe the
-upstream workflow and requirements the shell will need to support.
+On Ubuntu with [Nix](https://nixos.org/download/) installed:
+
+```sh
+./dev.sh
+./bootstrap.sh
+```
+
+`dev.sh` clones `aztec-node/` if it is missing, checks the revision in
+`aztec-node.rev`, applies `patches/series`, initializes submodules, and opens Bash
+inside that checkout. Existing checkouts must be at the pinned revision; local
+changes are preserved, and conflicting patches stop setup. Exit the shell with
+`exit`. To run a command without an interactive shell:
+
+```sh
+./dev.sh ./bootstrap.sh check
+./dev.sh make yarn-project
+```
+
+This repository's `./bootstrap.sh` runs the upstream root bootstrap through the
+same shell. It also forwards arguments, for example `./bootstrap.sh check`.
+
+The flake locks Nix packages and provides the build tools, Foundry 1.8.5 and WASI
+SDK 34.0. Rustup installs Rust 1.89.0 on the first shell entry. Rust and Corepack
+state stays under `.state/`; checkout dependencies and build outputs stay in
+`aztec-node/`. Upstream tools also use their normal caches under `$HOME`.
+Setup and builds need network access for Nix substitutes, Rust,
+Yarn, npm packages, Noir and Barretenberg releases, and build artifacts.
+
+Build concurrency defaults to two jobs. Override `MAKE_JOBS`, `PARALLELISM`,
+`RAYON_NUM_THREADS`, or `HARDWARE_CONCURRENCY` for larger machines. Docker image
+builds and container-based tests need a working Docker daemon.
+Browser downloads are skipped during dependency installation; browser tests
+also need `yarn playwright install` and Playwright's Ubuntu runtime libraries.
+
+Upstream code changes are kept as ordered patch files in `patches/`. The WASI
+patch lets upstream use `WASI_SDK_PATH` instead of requiring a privileged
+installation under `/opt`. The Docker patch lets image targets skip when the
+Docker client exists but its daemon is unavailable.
+The checksum patch records the unchanged SQLite hashes in the GNU sort order
+produced by upstream's vendoring script on Ubuntu.
 
 Upstream was reviewed at
 [`5637cd88ce90`](https://github.com/aztec-labs-eng/aztec-node/tree/5637cd88ce9044d41d431f7bfd6d2d835f0d9b16)
@@ -16,12 +54,9 @@ on 2026-11-06. Requirements may change with the upstream revision.
 The main development areas are `yarn-project/` (the TypeScript node, client SDK,
 PXE, sequencer, and prover) and `noir-projects/` (Noir contract libraries).
 
-With the upstream dependencies available, prepare a separate checkout:
+The entrypoint prepares the checkout and its dependencies. Inside its shell:
 
 ```sh
-git clone https://github.com/aztec-labs-eng/aztec-node.git
-cd aztec-node
-./bootstrap.sh init
 ./bootstrap.sh check
 make yarn-project
 ```
@@ -51,7 +86,7 @@ for the relevant test setup.
 
 ## Toolchain requirements
 
-The reviewed upstream
+The pinned upstream
 [`bootstrap.sh`](https://github.com/aztec-labs-eng/aztec-node/blob/5637cd88ce9044d41d431f7bfd6d2d835f0d9b16/bootstrap.sh)
 expects:
 
@@ -67,9 +102,9 @@ expects:
 | Foundry (`forge`, `anvil`) | 1.8.5 |
 
 The dependency check also probes Git, curl, `awk`, `jq`, GNU Parallel, zstd,
-Corepack, solhint, yq v4, and, on Linux, `ldid`. Nix integration will need to
-account for the versioned `clang++-20` command and the hard-coded
-`/opt/wasi-sdk/VERSION` check.
+Corepack, solhint, yq v4, and, on Linux, `ldid`. The shell supplies these tools,
+including the versioned `clang++-20` command. The WASI SDK path is provided by
+the shell and supported by the patch series.
 
 Noir and Barretenberg binaries are provisioned separately by
 [`labs-aztec-toolchain`](https://github.com/aztec-labs-eng/aztec-node/blob/5637cd88ce9044d41d431f7bfd6d2d835f0d9b16/labs-aztec-toolchain/README.md).

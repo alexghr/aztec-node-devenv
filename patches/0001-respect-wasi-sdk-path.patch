@@ -1,0 +1,31 @@
+diff --git a/bootstrap.sh b/bootstrap.sh
+index 10ba480037..640107c729 100755
+--- a/bootstrap.sh
++++ b/bootstrap.sh
+@@ -25,7 +25,7 @@ function ensure {
+ }
+ 
+ function install_wasi_sdk {
+-  if cat /opt/wasi-sdk/VERSION 2> /dev/null | grep $expected_abs_wasi_version > /dev/null; then
++  if cat "${WASI_SDK_PATH:-/opt/wasi-sdk}/VERSION" 2> /dev/null | grep $expected_abs_wasi_version > /dev/null; then
+     return
+   fi
+   local arch=$(uname -m)
+@@ -295,7 +295,7 @@ function check_toolchains {
+     echo -e "${bold}${yellow}WARN: Rust ${expected_abs_rust_version} is not installed. Update build-image.${reset}"
+   fi
+   # Check wasi-sdk version.
+-  if ! cat /opt/wasi-sdk/VERSION 2> /dev/null | grep $expected_abs_wasi_version > /dev/null; then
++  if ! cat "${WASI_SDK_PATH:-/opt/wasi-sdk}/VERSION" 2> /dev/null | grep $expected_abs_wasi_version > /dev/null; then
+     toolchain_incompatible
+   fi
+   # Check foundry version.
+@@ -521,7 +521,7 @@ function versions {
+   clang_version=$(clang++-20 -dumpversion)
+   zig_version=$(zig version)
+   rustc_version=$(rustc --version | cut -d' ' -f2)
+-  wasi_sdk_version=$(cat /opt/wasi-sdk/VERSION 2> /dev/null | head -n1)
++  wasi_sdk_version=$(cat "${WASI_SDK_PATH:-/opt/wasi-sdk}/VERSION" 2> /dev/null | head -n1)
+   echo "noir: $noir_version"
+   echo "foundry: $anvil_version"
+   echo "node: $node_version"

@@ -1,0 +1,32 @@
+diff --git a/aztec-up/bootstrap.sh b/aztec-up/bootstrap.sh
+index ad20f5e05d..cb6312f415 100755
+--- a/aztec-up/bootstrap.sh
++++ b/aztec-up/bootstrap.sh
+@@ -189,9 +189,9 @@ function publish_local {
+ }
+ 
+ function build {
+-  # Noop if user doesn't have docker.
+-  if ! command -v docker &>/dev/null; then
+-    echo "Docker not installed. Skipping..."
++  # A Docker client can be installed without an accessible daemon.
++  if ! docker info &>/dev/null; then
++    echo "Docker daemon unavailable. Skipping..."
+     return
+   fi
+ 
+diff --git a/release-image/bootstrap.sh b/release-image/bootstrap.sh
+index caa3da6eba..f243fc5857 100755
+--- a/release-image/bootstrap.sh
++++ b/release-image/bootstrap.sh
+@@ -93,8 +93,8 @@ export -f build_image
+ function build {
+   echo_header "release-image build"
+ 
+-  if ! command -v docker &>/dev/null; then
+-    echo "Docker is required to build the release image. Skipping."
++  if ! docker info &>/dev/null; then
++    echo "A working Docker daemon is required to build the release image. Skipping."
+     exit 0
+   fi
+ 
