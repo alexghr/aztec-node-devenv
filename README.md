@@ -40,8 +40,7 @@ also need `yarn playwright install` and Playwright's Ubuntu runtime libraries.
 
 Upstream code changes are kept as ordered patch files in `patches/`. The WASI
 patch lets upstream use `WASI_SDK_PATH` instead of requiring a privileged
-installation under `/opt`. The Docker patch lets image targets skip when the
-Docker client exists but its daemon is unavailable.
+installation under `/opt`.
 The checksum patch records the unchanged SQLite hashes in the GNU sort order
 produced by upstream's vendoring script on Ubuntu.
 

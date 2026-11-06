@@ -1,3 +1,2 @@
 0001-respect-wasi-sdk-path.patch
-0002-skip-images-without-docker-daemon.patch
 0003-normalize-generated-sqlite-checksums.patch
