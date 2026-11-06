@@ -4,7 +4,8 @@ A Nix development shell for [aztec-node](https://github.com/aztec-labs-eng/aztec
 
 ## Getting started
 
-On Ubuntu with [Nix](https://nixos.org/download/) installed:
+On Ubuntu or macOS (Apple Silicon) with
+[Nix](https://nixos.org/download/) installed:
 
 ```sh
 ./dev.sh
@@ -26,9 +27,10 @@ This repository's `./bootstrap.sh` runs the upstream root bootstrap through the
 same shell. It also forwards arguments, for example `./bootstrap.sh check`.
 
 The flake locks Nix packages and provides the build tools, Foundry 1.8.5 and WASI
-SDK 34.0. Rustup installs Rust 1.89.0 on the first shell entry. Rust and Corepack
-state stays under `.state/`; checkout dependencies and build outputs stay in
-`aztec-node/`. Upstream tools also use their normal caches under `$HOME`.
+SDK 34.0, using native binaries for each platform. Rustup installs Rust 1.89.0 on
+the first shell entry. Rust and Corepack state stays under `.state/`; checkout
+dependencies and build outputs stay in `aztec-node/`. Upstream tools also use
+their normal caches under `$HOME`.
 Setup and builds need network access for Nix substitutes, Rust,
 Yarn, npm packages, Noir and Barretenberg releases, and build artifacts.
 
@@ -103,7 +105,8 @@ expects:
 The dependency check also probes Git, curl, `awk`, `jq`, GNU Parallel, zstd,
 Corepack, solhint, yq v4, and, on Linux, `ldid`. The shell supplies these tools,
 including the versioned `clang++-20` command. The WASI SDK path is provided by
-the shell and supported by the patch series.
+the shell and supported by the patch series. On macOS, the shell uses the system
+`nc`; Linux shells include `netcat-openbsd`.
 
 Noir and Barretenberg binaries are provisioned separately by
 [`labs-aztec-toolchain`](https://github.com/aztec-labs-eng/aztec-node/blob/5637cd88ce9044d41d431f7bfd6d2d835f0d9b16/labs-aztec-toolchain/README.md).
