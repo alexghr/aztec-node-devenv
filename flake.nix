@@ -85,11 +85,13 @@
               cp -a . $out/
             '';
           };
-          clangNames = pkgs.runCommand "clang-20-command-names" {} ''
+          clangNames = pkgs.runCommand "clang-20-command-names" {
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+          } ''
             mkdir -p $out/bin
             ln -s ${pkgs.llvmPackages_20.clang}/bin/clang $out/bin/clang-20
             ln -s ${pkgs.llvmPackages_20.clang}/bin/clang++ $out/bin/clang++-20
-            ln -s ${pkgs.llvmPackages_20.clang-tools}/bin/clang-format $out/bin/clang-format-20
+            makeWrapper ${pkgs.llvmPackages_20.clang-tools}/bin/clang-format $out/bin/clang-format-20
           '';
           solhint = pkgs.buildNpmPackage {
             pname = "solhint";
@@ -121,11 +123,12 @@
               (google-cloud-sdk.withExtraComponents [ google-cloud-sdk.components.gke-gcloud-auth-plugin ])
               foundry
             ] ++ pkgs.lib.optionals isLinux [ pkgs.ldid pkgs.netcat-openbsd ];
-            buildInputs = with pkgs; [ openssl zlib ]
+            buildInputs = with pkgs; [ openssl zlib llvmPackages_20.libcxx ]
               ++ pkgs.lib.optionals isLinux [ pkgs.stdenv.cc.cc.lib ];
             WASI_SDK_PATH = "${wasiSdk}";
             AZTEC_NODE_RUST_TOOLCHAIN = "${nodeRust}";
             BB_REF_RUST_TOOLCHAIN = "${bbRefRust}";
+            BB_AVM_CXX_LIB_DIR = "${pkgs.lib.getLib pkgs.llvmPackages_20.libcxx}/lib";
             CC = "clang-20";
             CXX = "clang++-20";
             shellHook = ''

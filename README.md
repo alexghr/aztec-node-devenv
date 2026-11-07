@@ -3,10 +3,12 @@
 A Nix development shell for [aztec-node](https://github.com/aztec-labs-eng/aztec-node/)
 and [bb-ref](https://github.com/charlielye/bb-ref).
 
-The native v6 `bb`/`bb-avm` tools are replaced with Rust bb-ref. **The node does
-not currently build or run with this replacement**: bb-ref lacks `aztec_process`,
-AVM simulation/proving, and the node's batch Chonk verification API. Supported
-operations can be exercised independently through the v6 client (see below).
+The native v6 `bb`/`bb-avm` tools are replaced with Rust bb-ref, including its AVM
+prover, verifier, and circuit checker. **The node does not currently build or run
+with this replacement**: bb-ref lacks `aztec_process` and the node's batch Chonk
+verification API. AVM simulation and trace generation use C++, as required by
+bb-ref's `bb-avm` feature. Supported operations can be exercised independently
+through the v6 client (see below).
 
 ## Getting started
 
@@ -105,36 +107,39 @@ From this repository's root, build the native Rust binary in the same shell:
 ./build-bb-ref.sh
 ```
 
-This runs `cargo build --release --locked` in `bb-ref/`, producing
+This runs `cargo build --release --locked --features bb-avm` in `bb-ref/`, producing
 `bb-ref/target/release/bb-ref` and `bb-ref/target/release/bb-ref-v6`.
 Extra arguments are forwarded to Cargo. The node's toolchain bootstrap also
-builds them automatically.
+builds them automatically. The build initializes bb-ref's pinned aztec-packages
+submodule and builds its `libbb-avm-sim.a` with Zig 0.15.1.
+Nix supplies the libc++ runtime used to link it. The library build skips
+the C++ `bb` executable and respects the shell's build concurrency.
 From an interactive `./dev.sh` shell, both checkouts are available:
 
 ```sh
 make yarn-project
 cd ../bb-ref
-cargo build --release --locked
+cargo build --release --locked --features bb-avm
 ```
 
 The checkout is pinned at
-[`be429373900e`](https://github.com/charlielye/bb-ref/commit/be429373900e8bc5237e343b61d494ad170db8e6),
-which first ported the v6 security batch. Rust 1.91.0 supports its use of
+[`3009f0d4876e`](https://github.com/charlielye/bb-ref/commit/3009f0d4876e7cfe74884b768064f4dd478ad0bb),
+which includes AVM proving support and retains the v6 oracle pin. Rust 1.91.0 supports its use of
 [`u64::carrying_add`](https://doc.rust-lang.org/std/primitive.u64.html#method.carrying_add).
-Building needs no Barretenberg checkout or differential fixtures.
-Running the original `bb-ref msgpack run --input -` needs Barretenberg's CRS cache in
-`~/.bb-crs` (or `CRS_PATH`): `bn254_g1.dat` with at least 2^23 + 2 points and
-`grumpkin_g1_v2.flat.dat` with at least 2^16 points. This revision preloads them
-at server startup, even with empty input.
+The AVM feature needs the pinned C++ simulation/trace-generation library, not a
+separate C++ prover process. Proving needs Barretenberg's CRS cache in `~/.bb-crs`
+(or `CRS_PATH`). bb-ref loads it on demand; `bb-ref/tools/fetch_crs.sh` downloads
+the CRS for its default tests. Larger rollups need at least 2^23 + 2 BN254 points.
 
 The patched `bb-ref-v6` binary serves the released v6 bb.js protocol over Unix
 sockets, stdin, or replay files. It translates the command/response tags and
 initializes the handler without warmup; payload bytes are preserved. Unlike the
-original CLI it loads CRS on demand, or accepts the v6 client's SRS commands.
+original CLI's oracle protocol, it accepts the released v6 client's framing and
+SRS commands; both load CRS on demand.
 The shell sets `BB_BINARY_PATH` to `scripts/bb`, which selects this adapter for
 `msgpack run` and the original Rust binary for `prove`, `verify`, and `write_vk`.
-`BB_AVM_SIM_PATH` selects an executable that reports the missing Rust AVM
-simulation implementation instead of starting the packaged C++ simulator.
+AVM requests are passed to bb-ref's actual handlers. The node's separate
+`@aztec-foundation/bb-avm-sim` service remains the published C++ simulator.
 
 Run the integration checks from this repository's root:
 
@@ -143,12 +148,13 @@ Run the integration checks from this repository's root:
 ```
 
 This builds Rust, installs the published v6 client packages under `.state/`,
-and checks hashing against v6 Wasm, oracle-proof verification and tamper rejection,
-pipe/socket framing, and explicit errors for unsupported AVM/batch operations.
+downloads the test CRS under `.state/` (or uses `CRS_PATH`), and checks hashing
+against v6 Wasm, oracle-proof verification and tamper rejection,
+AVM proving/checking/verification, and pipe/socket framing.
 These checks do not establish that the node works. `make yarn-project` currently
 stops at the first contract's `bb aztec_process` call. Even with prebuilt contract
-artifacts, `ChonkBatchVerifierStart`, `ChonkVerifyFromFields`, and AVM operations
-remain unsupported by bb-ref. The published bb.js Wasm implementation and other
+artifacts, `ChonkBatchVerifierStart` and `ChonkVerifyFromFields` remain unsupported
+by bb-ref. The published bb.js Wasm implementation and other
 foundation packages remain v6; this switches the native tools, and is not a
 replacement for every C++ component in the node.
 

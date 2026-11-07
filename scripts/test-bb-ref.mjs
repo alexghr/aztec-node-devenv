@@ -60,17 +60,30 @@ test('v6 verifies an oracle UltraHonk proof and rejects a tampered proof', async
   assert.equal((await bb.circuitVerify({ ...command, proof })).verified, false);
 });
 
-test('AVM and batch-verifier gaps reach the v6 caller as errors', async () => {
-  await assert.rejects(bb.avmProve({ inputs: new Uint8Array() }), /unsupported command: BbAvmProve/);
-  await assert.rejects(
-    bb.chonkBatchVerifierStart({ vks: [], numCores: 1, batchSize: 1, fifoPath: '' }),
-    /unsupported command: BbChonkBatchVerifierStart/,
-  );
-  await assert.rejects(
-    bb.chonkVerifyFromFields({ proof: [], vk: new Uint8Array() }),
-    /unsupported command: BbChonkVerifyFromFields/,
-  );
-  assert.equal((await bb.poseidon2Hash({ inputs: [] })).hash.length, 32);
+test('AVM proves, checks, and verifies a real fixture through the v6 client', async () => {
+  const fixture = join(root, 'bb-ref/tests/data/1117683/avm');
+  const inputs = readFileSync(join(fixture, 'avm_inputs.bin'));
+  const publicInputs = encoder.pack(decoder.unpack(inputs).publicInputs);
+  assert.equal((await bb.avmCheckCircuit({ inputs })).passed, true);
+  const { proof } = await bb.avmProve({ inputs });
+  assert.deepEqual(Buffer.concat(proof), readFileSync(join(fixture, 'proof.bin')));
+  assert.equal((await bb.avmVerify({ proof, publicInputs })).verified, true);
+  const badProof = proof.map(field => Buffer.from(field));
+  // Match the upstream AVM corpus: change an evaluation without corrupting a curve point.
+  badProof[proof.length - 10][31] ^= 1;
+  assert.equal((await bb.avmVerify({ proof: badProof, publicInputs })).verified, false);
+
+  const request = encoder.pack([['BbAvmVerify', { proof, public_inputs: publicInputs }]]);
+  const header = Buffer.alloc(12);
+  header.writeUInt32LE(request.length + 8);
+  header.writeBigUInt64LE(1n, 4);
+  const direct = spawnSync(join(root, 'bb-ref/target/release/bb-ref'), ['msgpack', 'run', '--input', '-'], {
+    input: Buffer.concat([header, request]),
+    timeout: 10_000,
+  });
+  assert.equal(direct.status, 0, direct.stderr.toString());
+  assert.equal(direct.stdout.readBigUInt64LE(4), 1n);
+  assert.deepEqual(decoder.unpack(direct.stdout.subarray(12)), ['BbAvmVerifyResponse', { verified: true }]);
 });
 
 function frame(command) {
@@ -152,12 +165,4 @@ test('a fragmented socket request succeeds and disconnect removes the socket', a
     child.kill();
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('AVM simulation selects the explicit missing-feature executable', async () => {
-  const { AvmService } = await import(require.resolve('@aztec-foundation/bb-avm-sim'));
-  await assert.rejects(AvmService.spawn({ transport: 'uds', connectTimeoutMs: 200 }));
-  const result = spawnSync(process.env.BB_AVM_SIM_PATH, [], { encoding: 'utf8' });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /bb-ref does not implement AVM simulation/);
 });

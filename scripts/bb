@@ -9,16 +9,8 @@ case "${1:-}" in
   msgpack)
     binary="$root/bb-ref/target/release/bb-ref-v6"
     ;;
-  avm_*)
-    echo 'bb-ref does not implement AVM proving, verification, or circuit checks.' >&2
-    exit 1
-    ;;
-  prove|write_vk|verify)
-    binary="$root/bb-ref/target/release/bb-ref"
-    ;;
   *)
-    echo "bb-ref does not implement the v6 '${1:-<empty>}' CLI command." >&2
-    exit 1
+    binary="$root/bb-ref/target/release/bb-ref"
     ;;
 esac
 if [[ ! -x "$binary" ]]; then
