@@ -106,7 +106,7 @@ function responses(bytes) {
 }
 
 test('stdin replay reports malformed requests and keeps the session usable', () => {
-  const result = spawnSync(process.env.BB_BINARY_PATH, ['msgpack', 'run'], {
+  const result = spawnSync(join(root, 'bb-ref/target/release/bb-ref'), ['msgpack-compat', 'run'], {
     input: Buffer.concat([
       frame([]),
       frame([['UnknownCommand', {}]]),

@@ -108,8 +108,8 @@ From this repository's root, build the native Rust binary in the same shell:
 ./build-bb-ref.sh
 ```
 
-This runs `cargo build --release --locked --features bb-avm` in `bb-ref/`, producing
-`bb-ref/target/release/bb-ref` and `bb-ref/target/release/bb-ref-compat`.
+This runs `cargo build --release --locked --features bb-avm --bin bb-ref` in
+`bb-ref/`, producing `bb-ref/target/release/bb-ref`.
 Extra arguments are forwarded to Cargo. The node's toolchain bootstrap also
 builds them automatically. The build initializes bb-ref's pinned aztec-packages
 submodule and builds its `libbb-avm-sim.a` with Zig 0.15.1.
@@ -132,13 +132,13 @@ separate C++ prover process. Proving needs Barretenberg's CRS cache in `~/.bb-cr
 (or `CRS_PATH`). bb-ref loads it on demand; `bb-ref/tools/fetch_crs.sh` downloads
 the CRS for its default tests. Larger rollups need at least 2^23 + 2 BN254 points.
 
-The patched `bb-ref-compat` binary serves the released v6 bb.js protocol over Unix
-sockets, stdin, or replay files. It translates the command/response tags and
-initializes the handler without warmup; payload bytes are preserved. Unlike the
-original CLI's oracle protocol, it accepts the released v6 client's framing and
-SRS commands; both load CRS on demand.
-The shell sets `BB_BINARY_PATH` to `scripts/bb`, which selects this adapter for
-`msgpack run` and the original Rust binary for `prove`, `verify`, and `write_vk`.
+The bb-ref patch adds `bb-ref msgpack-compat run` to serve the released v6 bb.js
+protocol over Unix sockets, stdin, or replay files. It translates the command and
+response tags and preserves payload bytes. The command shares the CLI's thread
+pool and RNG initialization, accepts the v6 client's SRS commands, and loads CRS
+on demand. The native `bb-ref msgpack run` command retains the oracle protocol.
+The shell sets `BB_BINARY_PATH` to `scripts/bb`, which rewrites the node's
+`msgpack run` invocation to `msgpack-compat run`. All commands use the same binary.
 AVM requests are passed to bb-ref's actual handlers. The node's separate
 `@aztec-foundation/bb-avm-sim` service remains the published C++ simulator.
 
@@ -166,8 +166,8 @@ bb-ref's oracle pin is
 [`11176834a1ec`](https://github.com/AztecProtocol/aztec-packages/commit/11176834a1ecb6b6b882f8d1dcc1b40b33dfeab3),
 based on `next` at `2be71b2f5d`. Its Honk, Chonk, circuit builder and relation sources
 match the release after removing comments and whitespace; the pin adds a test dumper.
-This identifies the matching proving protocol. The transport adapter handles
-the oracle's `Init`, prefixed names, and different message framing; it does not
+This identifies the matching proving protocol. The compatibility command handles
+the prefixed names and different message framing; it does not
 add missing prover or simulator operations.
 
 ## Toolchain requirements

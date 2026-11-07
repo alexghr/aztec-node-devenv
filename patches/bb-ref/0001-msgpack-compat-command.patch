@@ -1,12 +1,66 @@
-diff --git a/src/bin/bb-ref-compat.rs b/src/bin/bb-ref-compat.rs
+diff --git a/src/bin/bb-ref.rs b/src/bin/bb-ref.rs
+index a6de247..141137a 100644
+--- a/src/bin/bb-ref.rs
++++ b/src/bin/bb-ref.rs
+@@ -8,6 +8,7 @@
+ //!   bb-ref prove    --scheme chonk --ivc_inputs_path <ivc-inputs.msgpack> -o <out_dir> [--vk_policy check] [--prebuild]
+ //!   bb-ref verify   --scheme chonk -k <vk> -p <proof>
+ //!   bb-ref msgpack run --input <frames file>|-|<path>.sock|<path>.shm
++//!   bb-ref msgpack-compat run [--input <frames file>|-|<path>.sock] (released v6 bb.js)
+ 
+ // mimalloc as an opt-in A/B reference; the default is bb_ref::base::pool's big-block arena.
+ #[cfg(all(feature = "mimalloc", not(feature = "heap-profile"), not(target_family = "wasm")))]
+@@ -38,6 +39,10 @@ use bb_ref::rollup::ROLLUP_PUBLIC_INPUTS_SIZE;
+ use std::collections::HashMap;
+ use std::path::{Path, PathBuf};
+ 
++#[cfg(unix)]
++#[path = "bb-ref/msgpack_compat.rs"]
++mod msgpack_compat;
++
+ fn instance_from_acir_opts(
+     flavor: &'static FlavorDesc,
+     program: &str,
+@@ -247,6 +252,14 @@ fn main() {
+     // from it, so `BB_RNG_SEED` must seed the global source, not just the explicit prover rng.
+     bb_ref::base::rng::set_global_from_env();
+     let cmd = args.get(1).map(String::as_str).unwrap_or("");
++    #[cfg(unix)]
++    if cmd == "msgpack-compat" {
++        if let Err(e) = msgpack_compat::run(&args[2..]) {
++            eprintln!("bb-ref msgpack-compat: {e}");
++            std::process::exit(1);
++        }
++        return;
++    }
+     let mut flags: HashMap<String, String> = HashMap::new();
+     let mut i = 2;
+     while i < args.len() {
+diff --git a/src/msgpack/README.md b/src/msgpack/README.md
+index dab22a0..78fc9ef 100644
+--- a/src/msgpack/README.md
++++ b/src/msgpack/README.md
+@@ -10,6 +10,12 @@ A file or stdin is replayed as `[u32 len][u64 request_id][payload]` frames, the
+ conformance corpus records (see [docs/conformance.md](../../docs/conformance.md)).
+ The same handler also sits behind an in-process FFI for the bb-ref.js wasm module.
+ 
++For the released v6 bb.js API on Unix, use `bb-ref msgpack-compat run --input <path>.sock`
++instead. This command translates its unprefixed command names (such as `AvmProve`) and
++`[u32 len][payload]` frames to the pin's protocol, preserving the payload bytes and using the
++same proving handler. Without `--input`, or with `--input -`, it reads stdin; a regular file
++can also be replayed. Thread-pool and RNG initialization come from the CLI.
++
+ *Unfamiliar name? Every recurring term is defined in [docs/glossary.md](../../docs/glossary.md).*
+ 
+ | file | what it is |
+diff --git a/src/bin/bb-ref/msgpack_compat.rs b/src/bin/bb-ref/msgpack_compat.rs
 new file mode 100644
 --- /dev/null
-+++ b/src/bin/bb-ref-compat.rs
-@@ -0,0 +1,159 @@
++++ b/src/bin/bb-ref/msgpack_compat.rs
+@@ -0,0 +1,145 @@
 +//! The released v6 bb.js socket/pipe protocol over bb-ref's proving handler.
 +use bb_ref::base::srs::Srs;
 +use bb_ref::msgpack::generated::bb_server::handle_request;
-+use bb_ref::msgpack::generated::bb_types::{BbInit, Command};
 +use bb_ref::msgpack::handler::BbRefHandler;
 +use std::collections::BTreeMap;
 +use std::io::{self, Cursor, Read, Write};
@@ -62,7 +116,7 @@ new file mode 100644
 +fn call(handler: &mut BbRefHandler, request: &[u8]) -> Result<(Vec<u8>, bool), String> {
 +    let mut input = Cursor::new(request);
 +    if array_len(&mut input)? != 1 {
-+        return Err("bb-ref-compat expects one command per request".into());
++        return Err("msgpack-compat expects one command per request".into());
 +    }
 +    let (name, payload) = variant(&mut input)?;
 +    if name == "Shutdown" {
@@ -84,15 +138,9 @@ new file mode 100644
 +}
 +
 +fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
-+    // v6 sends no Init. Initialize without warmup or an eager 512 MiB CRS preload;
-+    // bb.js can supply SRS commands and larger keys still load from CRS_PATH on demand.
++    // The CLI has initialized the thread pool and RNG; v6 sends no Init command.
++    // Accept pushed SRS points or load exact keys on demand, without a full-size preload.
 +    let mut handler = BbRefHandler::new(Srs::default());
-+    let init = rmp_serde::to_vec_named(&vec![Command::BbInit(BbInit::new(Some(false)))]).unwrap();
-+    let response = handle_request(&mut handler, &init);
-+    let (name, _) = variant(&mut Cursor::new(&response)).map_err(io::Error::other)?;
-+    if name != "BbInitResponse" {
-+        return Err(io::Error::other("bb-ref initialization failed"));
-+    }
 +    loop {
 +        let mut length = [0; 4];
 +        // Distinguish a clean disconnect from a truncated frame header.
@@ -120,12 +168,12 @@ new file mode 100644
 +    }
 +}
 +
-+fn run() -> Result<(), Box<dyn std::error::Error>> {
-+    let args: Vec<_> = std::env::args().skip(1).collect();
-+    let input = match args.as_slice() {
-+        [cmd, run] if cmd == "msgpack" && run == "run" => "-",
-+        [cmd, run, flag, path] if cmd == "msgpack" && run == "run" && flag == "--input" => path,
-+        _ => return Err("usage: bb-ref-compat msgpack run [--input <socket.sock|file|->]".into()),
++/// Serve v6 requests over stdin, a replay file, or a Unix socket.
++pub(super) fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
++    let input = match args {
++        [run] if run == "run" => "-",
++        [run, flag, path] if run == "run" && flag == "--input" => path,
++        _ => return Err("usage: bb-ref msgpack-compat run [--input <socket.sock|file|->]".into()),
 +    };
 +    if input == "-" {
 +        serve(&mut io::stdin().lock(), &mut io::stdout().lock())?;
@@ -154,11 +202,4 @@ new file mode 100644
 +        serve(&mut std::fs::File::open(input)?, &mut io::stdout().lock())?;
 +    }
 +    Ok(())
-+}
-+
-+fn main() {
-+    if let Err(e) = run() {
-+        eprintln!("bb-ref-compat: {e}");
-+        std::process::exit(1);
-+    }
 +}

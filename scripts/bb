@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=${AZTEC_DEVENV_ROOT:-$(cd -- "$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/.." && pwd -P)}
+binary="$root/bb-ref/target/release/bb-ref"
 case "${1:-}" in
   --version)
     echo "bb-ref $(cat "$root/bb-ref.rev") (v6.0.0 protocol adapter)"
     exit 0
     ;;
   msgpack)
-    binary="$root/bb-ref/target/release/bb-ref-compat"
-    ;;
-  *)
-    binary="$root/bb-ref/target/release/bb-ref"
+    shift
+    set -- msgpack-compat "$@"
     ;;
 esac
 if [[ ! -x "$binary" ]]; then

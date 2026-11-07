@@ -16,4 +16,4 @@ if [[ ! -f "$library" || $(cat "$library.inputs" 2>/dev/null || true) != "$libra
   ./pin/build.sh --avm-lib
   printf '%s\n' "$library_inputs" > "$library.inputs"
 fi
-exec cargo build --release --locked --features bb-avm "$@"
+exec cargo build --release --locked --features bb-avm --bin bb-ref "$@"

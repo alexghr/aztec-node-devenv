@@ -1,8 +1,8 @@
 diff --git a/labs-aztec-toolchain/bootstrap.sh b/labs-aztec-toolchain/bootstrap.sh
-index f56890f..3791255 100755
+index f56890f..72c7bd4 100755
 --- a/labs-aztec-toolchain/bootstrap.sh
 +++ b/labs-aztec-toolchain/bootstrap.sh
-@@ -136,7 +136,10 @@ function build_fnd {
+@@ -136,7 +136,9 @@ function build_fnd {
  # binaries in TARGET_DIR. Hashes are recorded per binary and only for those
  # present, so the absence of an optional binary is part of the record too.
  function labs_pin_record {
@@ -10,11 +10,10 @@ index f56890f..3791255 100755
 +  echo "bb=bb-ref"
 +  echo "bb_ref=$(cat "$AZTEC_DEVENV_ROOT/bb-ref.rev")"
 +  echo "bb_ref_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref")"
-+  echo "bb_ref_compat_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref-compat")"
    echo "noir=$NOIR_VERSION"
    local name
    for name in "$BB_BINARY" "$BB_AVM_BINARY" "$NARGO_BINARY" "$NOIR_PROFILER_BINARY" "$NOIR_EXECUTE_BINARY"; do
-@@ -290,56 +293,18 @@ function require_optional_binaries {
+@@ -290,56 +292,18 @@ function require_optional_binaries {
  }
  
  function build_pinned {
@@ -80,7 +79,7 @@ index f56890f..3791255 100755
    fi
  
    labs_pin_record > "$PIN_FILE"
-@@ -376,11 +341,11 @@ function use-local {
+@@ -376,11 +340,11 @@ function use-local {
  
  function build {
    if [ -n "$FND_ROOT" ]; then
@@ -96,7 +95,7 @@ index f56890f..3791255 100755
  }
  
  # The full noir version (e.g. "1.0.0-beta.26" or "nightly-2026-06-02"), read from the pin
-@@ -402,34 +367,8 @@ function noir_version {
+@@ -402,34 +366,8 @@ function noir_version {
  }
  
  function hash {
