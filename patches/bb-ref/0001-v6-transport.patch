@@ -1,7 +1,7 @@
-diff --git a/src/bin/bb-ref-v6.rs b/src/bin/bb-ref-v6.rs
+diff --git a/src/bin/bb-ref-compat.rs b/src/bin/bb-ref-compat.rs
 new file mode 100644
 --- /dev/null
-+++ b/src/bin/bb-ref-v6.rs
++++ b/src/bin/bb-ref-compat.rs
 @@ -0,0 +1,159 @@
 +//! The released v6 bb.js socket/pipe protocol over bb-ref's proving handler.
 +use bb_ref::base::srs::Srs;
@@ -62,7 +62,7 @@ new file mode 100644
 +fn call(handler: &mut BbRefHandler, request: &[u8]) -> Result<(Vec<u8>, bool), String> {
 +    let mut input = Cursor::new(request);
 +    if array_len(&mut input)? != 1 {
-+        return Err("bb-ref v6 expects one command per request".into());
++        return Err("bb-ref-compat expects one command per request".into());
 +    }
 +    let (name, payload) = variant(&mut input)?;
 +    if name == "Shutdown" {
@@ -125,7 +125,7 @@ new file mode 100644
 +    let input = match args.as_slice() {
 +        [cmd, run] if cmd == "msgpack" && run == "run" => "-",
 +        [cmd, run, flag, path] if cmd == "msgpack" && run == "run" && flag == "--input" => path,
-+        _ => return Err("usage: bb-ref-v6 msgpack run [--input <socket.sock|file|->]".into()),
++        _ => return Err("usage: bb-ref-compat msgpack run [--input <socket.sock|file|->]".into()),
 +    };
 +    if input == "-" {
 +        serve(&mut io::stdin().lock(), &mut io::stdout().lock())?;
@@ -158,7 +158,7 @@ new file mode 100644
 +
 +fn main() {
 +    if let Err(e) = run() {
-+        eprintln!("bb-ref v6: {e}");
++        eprintln!("bb-ref-compat: {e}");
 +        std::process::exit(1);
 +    }
 +}

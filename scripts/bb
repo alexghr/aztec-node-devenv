@@ -7,7 +7,7 @@ case "${1:-}" in
     exit 0
     ;;
   msgpack)
-    binary="$root/bb-ref/target/release/bb-ref-v6"
+    binary="$root/bb-ref/target/release/bb-ref-compat"
     ;;
   *)
     binary="$root/bb-ref/target/release/bb-ref"

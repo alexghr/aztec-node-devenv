@@ -109,7 +109,7 @@ From this repository's root, build the native Rust binary in the same shell:
 ```
 
 This runs `cargo build --release --locked --features bb-avm` in `bb-ref/`, producing
-`bb-ref/target/release/bb-ref` and `bb-ref/target/release/bb-ref-v6`.
+`bb-ref/target/release/bb-ref` and `bb-ref/target/release/bb-ref-compat`.
 Extra arguments are forwarded to Cargo. The node's toolchain bootstrap also
 builds them automatically. The build initializes bb-ref's pinned aztec-packages
 submodule and builds its `libbb-avm-sim.a` with Zig 0.15.1.
@@ -132,7 +132,7 @@ separate C++ prover process. Proving needs Barretenberg's CRS cache in `~/.bb-cr
 (or `CRS_PATH`). bb-ref loads it on demand; `bb-ref/tools/fetch_crs.sh` downloads
 the CRS for its default tests. Larger rollups need at least 2^23 + 2 BN254 points.
 
-The patched `bb-ref-v6` binary serves the released v6 bb.js protocol over Unix
+The patched `bb-ref-compat` binary serves the released v6 bb.js protocol over Unix
 sockets, stdin, or replay files. It translates the command/response tags and
 initializes the handler without warmup; payload bytes are preserved. Unlike the
 original CLI's oracle protocol, it accepts the released v6 client's framing and

@@ -1,5 +1,5 @@
 diff --git a/labs-aztec-toolchain/bootstrap.sh b/labs-aztec-toolchain/bootstrap.sh
-index f56890f..06f49cb 100755
+index f56890f..3791255 100755
 --- a/labs-aztec-toolchain/bootstrap.sh
 +++ b/labs-aztec-toolchain/bootstrap.sh
 @@ -136,7 +136,10 @@ function build_fnd {
@@ -10,7 +10,7 @@ index f56890f..06f49cb 100755
 +  echo "bb=bb-ref"
 +  echo "bb_ref=$(cat "$AZTEC_DEVENV_ROOT/bb-ref.rev")"
 +  echo "bb_ref_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref")"
-+  echo "bb_ref_v6_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref-v6")"
++  echo "bb_ref_compat_hash=$(git hash-object "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref-compat")"
    echo "noir=$NOIR_VERSION"
    local name
    for name in "$BB_BINARY" "$BB_AVM_BINARY" "$NARGO_BINARY" "$NOIR_PROFILER_BINARY" "$NOIR_EXECUTE_BINARY"; do
