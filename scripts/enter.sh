@@ -24,21 +24,22 @@ prepare_checkout bb-ref https://github.com/charlielye/bb-ref.git
 rustup override set --path "$AZTEC_DEVENV_ROOT/bb-ref" bb-ref-1.91.0
 
 apply_series() {
-  local checkout=$1 series=$2 patch
+  local checkout=$1 patch_dir=$2 patch
+  patch_dir="$AZTEC_DEVENV_ROOT/patches/$patch_dir"
   while IFS= read -r patch; do
     [[ -z "$patch" || "$patch" == \#* ]] && continue
-    patch="$AZTEC_DEVENV_ROOT/patches/$patch"
+    patch="$patch_dir/$patch"
     if git -C "$checkout" apply --reverse --check "$patch" 2>/dev/null; then
       continue
     fi
     git -C "$checkout" apply --check "$patch"
     git -C "$checkout" apply "$patch"
-  done < "$AZTEC_DEVENV_ROOT/patches/$series"
+  done < "$patch_dir/series"
 }
 
-apply_series "$AZTEC_DEVENV_ROOT/bb-ref" bb-ref-series
+apply_series "$AZTEC_DEVENV_ROOT/bb-ref" bb-ref
 checkout="$AZTEC_DEVENV_ROOT/aztec-node"
-apply_series "$checkout" series
+apply_series "$checkout" aztec-node
 
 cd "$checkout"
 git submodule update --init --recursive --depth 1

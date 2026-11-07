@@ -21,8 +21,8 @@ On Ubuntu or macOS (Apple Silicon) with
 ```
 
 `dev.sh` clones `aztec-node/` and `bb-ref/` if they are missing, checks the revisions
-in `aztec-node.rev` and `bb-ref.rev`, applies `patches/series` to the node and
-`patches/bb-ref-series` to bb-ref,
+in `aztec-node.rev` and `bb-ref.rev`, applies `patches/aztec-node/series` to the node
+and `patches/bb-ref/series` to bb-ref,
 initializes the node's submodules, and opens Bash inside `aztec-node/`.
 Existing checkouts must be at their pinned revisions; local
 changes are preserved, and conflicting patches stop setup. Exit the shell with
@@ -53,7 +53,8 @@ builds and container-based tests need a working Docker daemon.
 Browser downloads are skipped during dependency installation; browser tests
 also need `yarn playwright install` and Playwright's Ubuntu runtime libraries.
 
-Upstream code changes are kept as ordered patch files in `patches/`. The WASI
+Upstream patches are grouped in `patches/aztec-node/` and `patches/bb-ref/`, each
+with its own `series` file and consecutive numbering from `0001`. The WASI
 patch lets upstream use `WASI_SDK_PATH` instead of requiring a privileged
 installation under `/opt`. The toolchain patch builds bb-ref and links both
 `labs-aztec-toolchain/bin/bb` and `bin/bb-avm` to `scripts/bb`, preserving the Noir
