@@ -1,5 +1,5 @@
 diff --git a/labs-aztec-toolchain/bootstrap.sh b/labs-aztec-toolchain/bootstrap.sh
-index f56890f..72c7bd4 100755
+index f56890f..f6b2074 100755
 --- a/labs-aztec-toolchain/bootstrap.sh
 +++ b/labs-aztec-toolchain/bootstrap.sh
 @@ -136,7 +136,9 @@ function build_fnd {
@@ -23,8 +23,8 @@ index f56890f..72c7bd4 100755
 +  echo "Setting up labs' aztec toolchain with Rust bb-ref (v6 protocol)..."
 +  "${AZTEC_DEVENV_ROOT:?Run through aztec-node-devenv/dev.sh}/scripts/build-bb-ref.sh"
    mkdir -p "$TARGET_DIR"
-+  link_tool "$AZTEC_DEVENV_ROOT/scripts/bb" "$BB_BINARY"
-+  link_tool "$AZTEC_DEVENV_ROOT/scripts/bb" "$BB_AVM_BINARY"
++  link_tool "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref" "$BB_BINARY"
++  link_tool "$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref" "$BB_AVM_BINARY"
  
 -  # Every binary is checked on its own, but the flows that provision them are coarser: one
 -  # noir archive carries nargo, noir-execute and noir-profiler, so a stale one refetches all

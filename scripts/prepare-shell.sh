@@ -4,7 +4,7 @@ export AZTEC_DEVENV_ROOT="${AZTEC_DEVENV_ROOT:-$PWD}"
 export RUSTUP_HOME="$AZTEC_DEVENV_ROOT/.state/rustup"
 export CARGO_HOME="$AZTEC_DEVENV_ROOT/.state/cargo"
 export COREPACK_HOME="$AZTEC_DEVENV_ROOT/.state/corepack"
-export BB_BINARY_PATH="$AZTEC_DEVENV_ROOT/scripts/bb"
+export BB_BINARY_PATH="$AZTEC_DEVENV_ROOT/bb-ref/target/release/bb-ref"
 # Directory overrides select each checkout's pinned compiler.
 unset RUSTUP_TOOLCHAIN
 export RUSTUP_AUTO_INSTALL=0
