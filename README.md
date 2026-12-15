@@ -65,6 +65,29 @@ example:
 MAKE_JOBS=8 ../aztec-node-devenv/shell make yarn-project
 ```
 
+## Local build logs without Docker
+
+After `./bootstrap.sh init`, start the optional dashboard from the sibling
+`aztec-node-devenv/` checkout. Leave ports 6379 and 4273 free and unset
+`CI_REDIS_AVAILABLE` so `ci3` can detect Redis.
+
+```sh
+cd aztec-node-devenv
+# Optional: export DASHBOARD_PASSWORD before starting the dashboard.
+devenv --profile dashboard up -d
+cd ../aztec-node
+../aztec-node-devenv/shell make yarn-project
+```
+
+Open the `http://localhost:4273/<id>` links printed by the build. Sign in as
+`aztec` with password `dev` unless overridden. Both services bind to loopback;
+if working inside Pact, forward port 4273 to view the logs from the host.
+Start a fresh shell after starting or stopping the dashboard. An explicit
+`DASHBOARD_URL` takes precedence.
+
+Run `devenv --profile dashboard down` in `aztec-node-devenv/` to stop both
+services and discard the in-memory logs and test cache.
+
 ## Pact container notes
 
 - **Root bootstrap:** On revisions that still check `/opt/wasi-sdk/VERSION`,
@@ -72,8 +95,8 @@ MAKE_JOBS=8 ../aztec-node-devenv/shell make yarn-project
 - **Docker / DinD:** Pact provides `docker` on `PATH` even without `--dind`.
   Targets that build images or require a Docker daemon (`release-image`,
   `aztec-up`, container-isolated tests) need a Pact session started with `--dind`.
-  Without `--dind`, `ci3` falls back to `CI_REDIS_AVAILABLE=0` (export
-  `CI_REDIS_AVAILABLE=0` to silence the fallback warning).
+  Without Docker or a running Redis server, `ci3` disables log storage and test
+  caching.
 - **State persistence:** `RUSTUP_HOME`, `CARGO_HOME`, and `COREPACK_HOME` live
   under `.devenv/state/` and persist across Pact stop/resume when this repository
   sits in `/home/pact/workspace`. Upstream caches under `$HOME` (such as `~/.svm`

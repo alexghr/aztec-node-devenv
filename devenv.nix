@@ -25,6 +25,17 @@ let
     ];
   };
 
+  dashboardPython = pkgs.python3.withPackages (ps: [
+    ps.ansi2html
+    ps.boto3
+    ps.flask
+    ps.flask-compress
+    ps.flask-httpauth
+    ps.gunicorn
+    ps.redis
+    ps.requests
+  ]);
+
   nodejs = pkgs.nodejs_26;
 
   # Keep Yarn and native install scripts on the shell's Node version.
@@ -180,7 +191,43 @@ in
     ];
   };
 
+  profiles.dashboard.module = {
+    processes.redis = {
+      exec = ''
+        exec redis-server --bind 127.0.0.1 --save "" --appendonly no --dir "$DEVENV_RUNTIME"
+      '';
+      ready.exec = "redis-cli ping | grep -q PONG";
+      ready.period = 1;
+    };
+    processes.dashboard = {
+      after = [ "devenv:processes:redis" ];
+      exec = ''
+        cd "$DEVENV_ROOT/../aztec-node/ci3/dashboard" || exit 1
+        export REDIS_HOST=127.0.0.1 REDIS_PORT=6379
+        export DASHBOARD_PASSWORD="''${DASHBOARD_PASSWORD:-dev}"
+        export AWS_EC2_METADATA_DISABLED=true PYTHONDONTWRITEBYTECODE=1
+        exec ${dashboardPython}/bin/gunicorn --bind 127.0.0.1:4273 \
+          --pid "$DEVENV_ROOT/.devenv/dashboard.pid" rk:app
+      '';
+      ready.exec = "nc -z 127.0.0.1 4273";
+      ready.period = 1;
+    };
+
+    enterTest = lib.mkAfter ''
+      key="dashboard-test-$$"
+      printf 'local build log' | gzip | redis-cli -x SETEX "$key" 60 >/dev/null
+      log=$(curl -fsS -u "aztec:''${DASHBOARD_PASSWORD:-dev}" "http://localhost:4273/$key.txt")
+      [[ "$log" == 'local build log' ]]
+    '';
+  };
+
   enterShell = ''
+    # ci3 detects native Redis but only discovers the dashboard via Docker.
+    if [[ -z "''${DASHBOARD_URL:-}" && -f "$DEVENV_ROOT/.devenv/dashboard.pid" ]] &&
+       kill -0 "$(<"$DEVENV_ROOT/.devenv/dashboard.pid")" 2>/dev/null; then
+      export DASHBOARD_URL=http://localhost:4273
+    fi
+
     export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD="''${PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD:-1}"
     export MAKE_JOBS="''${MAKE_JOBS:-2}"
     export CARGO_BUILD_JOBS="''${CARGO_BUILD_JOBS:-$MAKE_JOBS}"
