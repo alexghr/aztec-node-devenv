@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: ./aztec [--verbose] COMMAND
+  setup                     Clone if missing, initialize ci3 and build
+  doctor                    Check for missing setup artifacts (not freshness)
+  build                     Rebuild Noir prerequisites and TypeScript
+  build --generate          Regenerate inputs and rebuild TypeScript
+  build --ts                Recompile TypeScript only
+  test PACKAGE [ARGS...]    Run a Yarn workspace test (e.g. foundation)
+  e2e PATTERN [ARGS...]     Run matching end-to-end tests serially
+
+Uses the current aztec-node worktree or sibling ../aztec-node.
+Set AZTEC_NODE_DIR to select a different checkout. --verbose streams output.
+EOF
+}
+
+invalid() {
+  usage >&2
+  exit 2
+}
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+verbose=false
+if [[ ${1:-} == --verbose ]]; then
+  verbose=true
+  shift
+fi
+command=${1:-help}
+case $command in
+  help|-h|--help) usage; exit 0 ;;
+  setup|doctor) (( $# == 1 )) || invalid ;;
+  build) (( $# <= 2 )) || invalid ;;
+  test|e2e) [[ -n ${2:-} && $2 != -* ]] || invalid ;;
+  *) invalid ;;
+esac
+shift
+
+root=${AZTEC_NODE_DIR:-}
+if [[ -z $root ]]; then
+  root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+  if [[ -z $root || ! -f $root/yarn-project/aztec-node/package.json ]]; then
+    root=$here/../aztec-node
+  fi
+fi
+if [[ $root == *[[:space:]]* ]]; then
+  echo "The upstream Makefile requires a checkout path without whitespace: $root" >&2
+  exit 1
+fi
+if [[ $command == setup && ! -e $root ]]; then
+  git clone --quiet --filter=blob:none -- https://github.com/aztec-labs-eng/aztec-node "$root"
+fi
+if [[ ! -x $root/bootstrap.sh || ! -f $root/yarn-project/aztec-node/package.json ]]; then
+  echo "No aztec-node checkout at $root. Check AZTEC_NODE_DIR or run '$here/aztec setup'." >&2
+  exit 1
+fi
+cd -- "$root"
+if [[ $command != setup && $command != doctor && ! -f ci3/source ]]; then
+  echo "Missing ci3 in $PWD. Run '$here/aztec setup' from this worktree." >&2
+  exit 1
+fi
+
+case $command in
+  doctor)
+    echo "Checkout: $PWD ($(git rev-parse --short HEAD))"
+    missing=0
+    for file in ci3/source labs-aztec-toolchain/bin/{bb,bb-avm,nargo} \
+      yarn-project/{node_modules/.bin/jest,constants/src/constants.gen.ts,aztec-node/dest/index.js}; do
+      if [[ ! -f $file ]]; then
+        echo "Missing: $file"
+        missing=1
+      fi
+    done
+    if (( missing )); then
+      echo "Run '$here/aztec setup'."
+      exit 1
+    fi
+    echo 'Setup artifacts present.'
+    exit 0 ;;
+  setup) set -- bash -ec './bootstrap.sh init && make yarn-project' ;;
+  build)
+    case ${1:-} in
+      '') set -- make yarn-project ;;
+      --generate) cd yarn-project; set -- ./bootstrap.sh ;;
+      --ts) cd yarn-project; set -- yarn build ;;
+      *) invalid ;;
+    esac ;;
+  test)
+    cd yarn-project
+    package=$1
+    shift
+    [[ $package == @* ]] || package=@aztec-labs/$package
+    set -- yarn workspace "$package" test "$@" ;;
+  e2e)
+    cd yarn-project/end-to-end
+    set -- yarn test:e2e "$@" --runInBand ;;
+esac
+
+if $verbose; then
+  exec "$here/shell" "$@"
+fi
+
+# Keep the original output and exit code even when the command fails.
+mkdir -p "$here/.devenv/logs"
+log=$(mktemp "$here/.devenv/logs/$command.XXXXXXXX")
+echo "Log: $log"
+SECONDS=0
+status=0
+DUMP_FAIL=1 "$here/shell" "$@" >"$log" 2>&1 || status=$?
+if (( status )); then
+  # The first diagnostic is often far above the final Make/Yarn error.
+  awk -v total="$(wc -l <"$log")" '
+    /FAIL |[Ee]rror[: ]|✘/ && !end { end = NR + 10 }
+    NR > total - 12 || (end && NR <= end) {
+      if (last && NR > last + 1) print "..."
+      print substr($0, 1, 300)
+      last = NR
+    }' "$log" >&2
+else
+  awk '/^(Test Suites:|Tests:|Time:|No tests found| *Test Files | *Tests +[0-9])/ {
+    print substr($0, 1, 200); if (++shown == 8) exit
+  }' "$log"
+fi
+echo "$command: exit $status (${SECONDS}s)"
+exit "$status"

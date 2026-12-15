@@ -4,15 +4,39 @@ A [`devenv`](https://devenv.sh/) environment for developing the public
 [aztec-node](https://github.com/aztec-labs-eng/aztec-node) inside
 [Pact](https://forge.alexghr.me/ag/pact) containers.
 
-## Usage in Pact
-
-Pact bundles `nix` and `devenv` in its container toolset. Clone this repository
-alongside your `aztec-node` checkout in `/home/pact/workspace`:
+## Quick start in Pact
 
 ```sh
+cd /home/pact/workspace
 git clone ssh://forgejo@forge.alexghr.me/ag/aztec-node-devenv
-git clone https://github.com/aztec-labs-eng/aztec-node
+cd aztec-node-devenv
+./aztec setup
 ```
+
+`setup` clones `../aztec-node` if missing, initializes `ci3` and runs
+`make yarn-project`. It doesn't pull or switch branches in an existing checkout.
+On a warm workspace, start with `./aztec doctor` instead. It checks for missing
+artifacts, not whether they match your current sources.
+
+```sh
+./aztec build --ts       # TypeScript edits only
+./aztec build --generate # Regenerate inputs and rebuild TypeScript
+./aztec build            # Noir or toolchain changes: rebuild the full chain
+./aztec test foundation src/array/sorted_array.test.ts
+./aztec e2e src/automine/token/access_control.parallel.test.ts -t 'Manages admin'
+```
+
+Run `../aztec-node-devenv/aztec` from `aztec-node/` to use the same commands.
+The wrapper prefers the current `aztec-node` worktree, then the sibling checkout.
+`AZTEC_NODE_DIR` overrides both. Run `setup` once per new worktree. Use checkout
+paths without spaces; the upstream Makefile requires this.
+
+Builds and tests print a summary and a private log path in `.devenv/logs/`.
+Search that file for details, or use `./aztec --verbose …` to stream output
+instead. Test arguments are passed through; E2E runs serially. Check the counts:
+some upstream packages exit successfully even when no tests match.
+
+## Using upstream commands directly
 
 Run commands from inside your `aztec-node` checkout with `./shell`:
 

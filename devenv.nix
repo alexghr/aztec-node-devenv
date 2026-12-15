@@ -305,5 +305,24 @@ in
     printf '#include <iostream>\nint main() { std::cout << "ok\\n"; }\n' > "$tmpdir/main.cc"
     clang++-20 "$tmpdir/main.cc" -o "$tmpdir/main"
     [[ "$("$tmpdir/main")" == "ok" ]]
+
+    # Exercise the wrapper without cloning or compiling aztec-node.
+    export AZTEC_NODE_DIR="$tmpdir/node"
+    mkdir -p "$AZTEC_NODE_DIR"/{ci3,yarn-project/aztec-node}
+    touch "$AZTEC_NODE_DIR"/{ci3/source,yarn-project/aztec-node/package.json}
+    touch "$AZTEC_NODE_DIR/bootstrap.sh"
+    cat > "$AZTEC_NODE_DIR/yarn-project/bootstrap.sh" <<'EOF'
+    #!/usr/bin/env bash
+    echo 'Error: failed generation' >&2
+    seq 1000
+    exit 23
+    EOF
+    chmod +x "$AZTEC_NODE_DIR"/{,yarn-project/}bootstrap.sh
+    status=0
+    output=$("$DEVENV_ROOT/aztec" build --generate 2>&1) || status=$?
+    [[ $status == 23 && "$output" == *'failed generation'* && "''${#output}" -lt 1000 ]]
+    log=$(awk '/^Log: / { sub(/^Log: /, ""); print; exit }' <<< "$output")
+    grep -qx 500 "$log"
+    rm "$log"
   '';
 }
