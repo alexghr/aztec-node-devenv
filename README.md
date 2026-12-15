@@ -102,8 +102,9 @@ services and discard the in-memory logs and test cache.
   sits in `/home/pact/workspace`. Upstream caches under `$HOME` (such as `~/.svm`
   and `~/.bb-crs`) reside on container overlay storage and are repopulated on
   fresh containers.
-- **Playwright browsers:** `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` is set by
-  default; override it to `0` if running browser tests.
+- **Browser downloads:** The shell defaults `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD`
+  and `PUPPETEER_SKIP_DOWNLOAD` to `1`. Set the relevant variable to `0` before
+  installing dependencies if you need that browser.
 - **Noir & Barretenberg:** `labs-aztec-toolchain/bootstrap.sh` provisions pinned
   `nargo`, `bb`, and `bb-avm` releases into `aztec-node/labs-aztec-toolchain/bin/`.
   Network access is required for initial downloads, Yarn/Cargo dependencies, and
