@@ -42,9 +42,7 @@ let
       '';
 
   arch = if isx86_64 then "amd64" else "arm64";
-  wasiArch = if isx86_64 then "x86_64" else "arm64";
   foundryOs = if isDarwin then "darwin" else "linux";
-  wasiOs = if isDarwin then "macos" else "linux";
 
   foundry = pkgs.stdenv.mkDerivation {
     pname = "foundry-bin";
@@ -69,36 +67,6 @@ let
     installPhase = ''
       mkdir -p $out/bin
       tar xzf $src -C $out/bin
-    '';
-  };
-
-  wasiSdk = pkgs.stdenv.mkDerivation {
-    pname = "wasi-sdk";
-    version = "34.0";
-    src = pkgs.fetchurl {
-      url = "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-${wasiArch}-${wasiOs}.tar.gz";
-      sha256 =
-        {
-          x86_64-linux = "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4";
-          aarch64-linux = "f7e243dff54d60bcc576e94d6166b69f410f2500ae4a9ceef34315be10e77971";
-          aarch64-darwin = "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9";
-        }
-        .${system};
-    };
-    nativeBuildInputs = lib.optionals isLinux [ pkgs.autoPatchelfHook ];
-    buildInputs = [
-      pkgs.zlib
-      pkgs.zstd
-      pkgs.libxml2
-      pkgs.ncurses
-    ]
-    ++ lib.optionals isLinux [ pkgs.stdenv.cc.cc.lib ];
-    dontBuild = true;
-    # These archives include cross-target objects that must stay unmodified.
-    dontStrip = true;
-    installPhase = ''
-      mkdir -p $out
-      cp -a . $out/
     '';
   };
 
@@ -197,7 +165,6 @@ in
     ];
 
   env = {
-    WASI_SDK_PATH = "${wasiSdk}";
     AZTEC_NODE_RUST_TOOLCHAIN = "${nodeRust}";
     RUSTUP_HOME = "${config.devenv.state}/rustup";
     CARGO_HOME = "${config.devenv.state}/cargo";
@@ -278,7 +245,6 @@ in
     forge --version | grep -q "1.8.5"
     anvil --version | grep -q "1.8.5"
     cast --version | grep -q "1.8.5"
-    grep -q "34.0" "$WASI_SDK_PATH/VERSION"
     corepack --version >/dev/null
     solhint --version >/dev/null
     pkg-config --exists openssl zlib

@@ -67,11 +67,8 @@ MAKE_JOBS=8 ../aztec-node-devenv/shell make yarn-project
 
 ## Pact container notes
 
-- **Root `./bootstrap.sh check` and `/opt/wasi-sdk`:** Upstream `aztec-node`'s
-  root `bootstrap.sh` checks `/opt/wasi-sdk/VERSION`, which cannot be created by
-  the non-root Pact user. This environment supplies WASI SDK 34.0 via
-  `WASI_SDK_PATH`. Run `make yarn-project`, `make noir-projects`, `make spartan`,
-  or component `./bootstrap.sh` scripts directly—none of them read `/opt/wasi-sdk`.
+- **Root bootstrap:** On revisions that still check `/opt/wasi-sdk/VERSION`,
+  use `make yarn-project` directly. This build does not require the WASI SDK.
 - **Docker / DinD:** Pact provides `docker` on `PATH` even without `--dind`.
   Targets that build images or require a Docker daemon (`release-image`,
   `aztec-up`, container-isolated tests) need a Pact session started with `--dind`.
@@ -101,7 +98,6 @@ Matches upstream `aztec-node` (`main` and `v6`, reviewed 2026-12-15):
 | CMake | >= 3.24 |
 | Zig | 0.15.x (>= 0.15.1) |
 | Rust (via `rustup`, Nix-linked, `rustfmt`, `clippy`, Wasm targets) | 1.89.0 |
-| WASI SDK (`WASI_SDK_PATH`) | 34.0 |
 | Foundry (`forge`, `anvil`, `cast`, `chisel`) | 1.8.5 |
 | `solhint` | 6.0.1 |
 | `yq` | v4 |
