@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+caller_pwd=$(pwd -P)
+devenv_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+
+cd "$devenv_dir"
+if (( $# )); then
+  # shellcheck disable=SC2016
+  exec devenv shell --quiet --no-reload -- bash -c 'cd "$1" && shift && exec "$@"' _ "$caller_pwd" "$@"
+fi
+if [[ "$caller_pwd" == "$devenv_dir" ]]; then
+  exec devenv shell --quiet --no-reload
+fi
+# shellcheck disable=SC2016
+exec devenv shell --quiet --no-reload -- bash -c 'cd "$1" && exec "${SHELL:-bash}" -i' _ "$caller_pwd"

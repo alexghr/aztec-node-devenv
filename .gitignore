@@ -1,5 +1,6 @@
-/aztec-node/
-/bb-ref/
-/.state/
+/.devenv*
+/devenv.local.nix
+/devenv.local.yaml
 /.direnv/
+/.pre-commit-config.yaml
 /result
